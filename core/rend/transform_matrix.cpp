@@ -253,8 +253,10 @@ TileClipping TransformMatrix::getTileClip(u32 val, Rect& clipRect)
 	return tileClippingMode;
 }
 
-void getScaledFramebufferSize(const rend_context& rendCtx, int& width, int& height)
+void getScaledFramebufferSize(const rend_context& rendCtx, int& width, int& height, int *rttScale)
 {
+	if (rttScale != nullptr)
+		*rttScale = 1;
 	getPvrFramebufferSize(rendCtx, width, height);
 	if (!rendCtx.isRTT)
 	{
@@ -299,8 +301,28 @@ void getScaledFramebufferSize(const rend_context& rendCtx, int& width, int& heig
 				height = height * 1024 / rendCtx.scaler_ctl.vscalefactor;
 			if (rendCtx.scaler_ctl.hscale == 1)
 				width /= 2;
+			// High-resolution copy (DirectX 11): render at a power-of-two multiple of the native size;
+			// the renderer box-filters it back down for VRAM and keeps the big one for texture lookups.
+			int scale = getRttUpscale(width, height);
+			width *= scale;
+			height *= scale;
+			if (rttScale != nullptr)
+				*rttScale = scale;
 		}
 	}
+}
+
+int getRttUpscale(int width, int height)
+{
+	if (!config::RenderToTextureBuffer || !config::RttHiRes || config::EmulateFramebuffer)
+		return 1;
+	if (config::RendererType != RenderType::DirectX11 && config::RendererType != RenderType::DirectX11_OIT)
+		return 1;
+	constexpr int MaxSize = 4096;
+	int scale = 1;
+	while (scale * 2 * 480 <= config::RenderResolution && std::max(width, height) * scale * 2 <= MaxSize)
+		scale *= 2;
+	return scale;
 }
 
 float getOutputFramebufferAspectRatio()
