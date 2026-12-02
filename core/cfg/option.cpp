@@ -82,6 +82,8 @@ Option<bool> RayTracing("rend.RayTracing", true);
 #else
 Option<bool> RayTracing("rend.RayTracing");
 #endif
+// 0 off, then each level adds an effect (see aot_rt_capture.h)
+Option<int> RayTracingLevel("rend.RayTracingLevel", 4);
 #ifdef VNBA_PRODUCT
 // Virtua Tennis reads its render-to-texture passes back from VRAM (attract mode grey/blur effect)
 Option<bool> RenderToTextureBuffer("rend.RenderToTextureBuffer", true);
