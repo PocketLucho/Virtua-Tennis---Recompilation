@@ -76,7 +76,12 @@ Option<bool> SuperWidescreen("rend.SuperWideScreen");
 Option<bool> ShowFPS("rend.ShowFPS");
 Option<bool> Fxaa("rend.FXAA");
 Option<bool> SSAO("rend.SSAO");
+#ifdef VNBA_PRODUCT
+// on by default: off by itself on GPUs without ray queries
+Option<bool> RayTracing("rend.RayTracing", true);
+#else
 Option<bool> RayTracing("rend.RayTracing");
+#endif
 #ifdef VNBA_PRODUCT
 // Virtua Tennis reads its render-to-texture passes back from VRAM (attract mode grey/blur effect)
 Option<bool> RenderToTextureBuffer("rend.RenderToTextureBuffer", true);
