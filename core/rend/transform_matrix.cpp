@@ -303,7 +303,9 @@ void getScaledFramebufferSize(const rend_context& rendCtx, int& width, int& heig
 				width /= 2;
 			// High-resolution copy (DirectX 11): render at a power-of-two multiple of the native size;
 			// the renderer box-filters it back down for VRAM and keeps the big one for texture lookups.
-			int scale = getRttUpscale(width, height);
+			// Only RGB565 and ARGB4444: in the 1555 formats the alpha bit comes from a constant or a threshold.
+			const u32 packmode = rendCtx.fb_W_CTRL.fb_packmode;
+			int scale = packmode == 1 || packmode == 2 ? getRttUpscale(width, height) : 1;
 			width *= scale;
 			height *= scale;
 			if (rttScale != nullptr)

@@ -176,6 +176,7 @@ void DX11Renderer::Term()
 	rttStagingTex.reset();
 	hiresRtts.clear();
 	rttTexturePool.clear();
+	rttViewPool.clear();
 	rttMipView.reset();
 	rttMipTex.reset();
 	alphaOnlyBlend.reset();
@@ -306,9 +307,17 @@ BaseTextureCacheData *DX11Renderer::GetTexture(TSP tsp, TCW tcw, int area)
 {
 	if (!hiresRtts.empty())
 	{
-		DX11Texture *hires = getHiresRtt(tsp, tcw);
-		if (hires != nullptr)
-			return hires;
+		// Without the VRAM copy (option turned off), passes no longer replace or invalidate the entries
+		if (!config::RenderToTextureBuffer || !config::RttHiRes)
+		{
+			hiresRtts.clear();
+		}
+		else
+		{
+			DX11Texture *hires = getHiresRtt(tsp, tcw);
+			if (hires != nullptr)
+				return hires;
+		}
 	}
 	//lookup texture
 	DX11Texture* tf = texCache.getTextureCacheData(tsp, tcw, area);
@@ -1293,18 +1302,24 @@ void DX11Renderer::storeHiresRtt(u32 texAddress, u32 width, u32 height, int scal
 	{
 		// A pass overlapping an older one replaces it
 		const u32 end = texAddress + stride * 2 * height;
-		hiresRtts.erase(std::remove_if(hiresRtts.begin(), hiresRtts.end(), [&](const HiresRtt& e) {
-			return e.address < end && texAddress < e.address + e.stride * 2 * e.height;
+		hiresRtts.erase(std::remove_if(hiresRtts.begin(), hiresRtts.end(), [&](HiresRtt& e) {
+			if (e.address >= end || texAddress >= e.address + e.stride * 2 * e.height)
+				return false;
+			recycleHiresViews(e);
+			return true;
 		}), hiresRtts.end());
 		if (hiresRtts.size() >= 8)
+		{
+			recycleHiresViews(hiresRtts.front());
 			hiresRtts.erase(hiresRtts.begin());
+		}
 		hiresRtts.emplace_back();
 		it = hiresRtts.end() - 1;
 	}
 	HiresRtt& e = *it;
 	if (e.texture && rttTexturePool.size() < 4)
 		rttTexturePool.push_back(e.texture);
-	e.views.clear();
+	recycleHiresViews(e);
 	e.address = texAddress;
 	e.packmode = rendContext->fb_W_CTRL.fb_packmode;
 	e.stride = stride;
@@ -1337,6 +1352,15 @@ void DX11Renderer::storeHiresRtt(u32 texAddress, u32 width, u32 height, int scal
 	}
 }
 
+// Keeps the sampled-size copies of a pass for the next passes
+void DX11Renderer::recycleHiresViews(HiresRtt& e)
+{
+	for (auto& it : e.views)
+		if (it.second->texture && it.second->texture.get() != e.texture.get() && rttViewPool.size() < 4)
+			rttViewPool.push_back(it.second->texture);
+	e.views.clear();
+}
+
 DX11Texture *DX11Renderer::getHiresRtt(TSP tsp, TCW tcw)
 {
 	const u32 address = (tcw.TexAddr << 3) & VRAM_MASK;
@@ -1352,6 +1376,9 @@ DX11Texture *DX11Renderer::getHiresRtt(TSP tsp, TCW tcw)
 		// which only the VRAM copy can reproduce.
 		const u32 rttFormat = e.packmode == 1 ? Pixel565 : e.packmode == 2 ? Pixel4444 : Pixel1555;
 		if (!tcw.ScanOrder || tcw.VQ_Comp || tcw.PixelFmt != rttFormat || stride != e.stride)
+			return nullptr;
+		// A small pass sampled as a big texture: not worth a huge copy
+		if (texW * e.scale > 4096 || texH * e.scale > 4096)
 			return nullptr;
 		if (e.checkedFrame != FrameCount)
 		{
@@ -1374,7 +1401,7 @@ DX11Texture *DX11Renderer::getHiresRtt(TSP tsp, TCW tcw)
 			desc.Width = texW * e.scale;
 			desc.Height = texH * e.scale;
 			desc.MipLevels = 1;
-			desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+			desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
 			desc.MiscFlags = 0;
 			if (desc.Width == srcW && desc.Height == srcH)
 			{
@@ -1382,13 +1409,27 @@ DX11Texture *DX11Renderer::getHiresRtt(TSP tsp, TCW tcw)
 			}
 			else
 			{
-				std::vector<u32> zeros((size_t)desc.Width * desc.Height);
-				D3D11_SUBRESOURCE_DATA init{ zeros.data(), desc.Width * 4, 0 };
-				if (FAILED(device->CreateTexture2D(&desc, &init, &tex->texture.get())))
+				for (auto it = rttViewPool.begin(); it != rttViewPool.end(); ++it)
+				{
+					D3D11_TEXTURE2D_DESC pooled;
+					(*it)->GetDesc(&pooled);
+					if (pooled.Width == desc.Width && pooled.Height == desc.Height)
+					{
+						tex->texture = *it;
+						rttViewPool.erase(it);
+						break;
+					}
+				}
+				ComPtr<ID3D11RenderTargetView> clearTarget;
+				if ((!tex->texture && FAILED(device->CreateTexture2D(&desc, nullptr, &tex->texture.get())))
+						|| FAILED(device->CreateRenderTargetView(tex->texture, nullptr, &clearTarget.get())))
 				{
 					e.views.erase(key);
 					return nullptr;
 				}
+				// The area outside the pass reads as black
+				FLOAT black[4] = { 0.f, 0.f, 0.f, 0.f };
+				deviceContext->ClearRenderTargetView(clearTarget, black);
 				D3D11_BOX box{ 0, 0, 0, std::min(srcW, desc.Width), std::min(srcH, desc.Height), 1 };
 				deviceContext->CopySubresourceRegion(tex->texture, 0, 0, 0, 0, e.texture, 0, &box);
 			}

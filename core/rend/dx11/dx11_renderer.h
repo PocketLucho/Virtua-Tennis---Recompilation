@@ -158,9 +158,11 @@ private:
 	void storeHiresRtt(u32 texAddress, u32 width, u32 height, int scale);
 	DX11Texture *getHiresRtt(TSP tsp, TCW tcw);
 	bool takePooledRttTexture(u32 width, u32 height);
+	void recycleHiresViews(HiresRtt& e);
 
 	std::vector<HiresRtt> hiresRtts;
 	std::vector<ComPtr<ID3D11Texture2D>> rttTexturePool;
+	std::vector<ComPtr<ID3D11Texture2D>> rttViewPool;		// sampled-size copies
 	ComPtr<ID3D11Texture2D> rttMipTex;
 	ComPtr<ID3D11ShaderResourceView> rttMipView;
 	ComPtr<ID3D11BlendState> alphaOnlyBlend;
