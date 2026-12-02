@@ -1317,8 +1317,8 @@ void DX11Renderer::storeHiresRtt(u32 texAddress, u32 width, u32 height, int scal
 		it = hiresRtts.end() - 1;
 	}
 	HiresRtt& e = *it;
-	if (e.texture && rttTexturePool.size() < 4)
-		rttTexturePool.push_back(e.texture);
+	if (e.texture)
+		addToRttPool(rttTexturePool, e.texture);
 	recycleHiresViews(e);
 	e.address = texAddress;
 	e.packmode = rendContext->fb_W_CTRL.fb_packmode;
@@ -1356,9 +1356,17 @@ void DX11Renderer::storeHiresRtt(u32 texAddress, u32 width, u32 height, int scal
 void DX11Renderer::recycleHiresViews(HiresRtt& e)
 {
 	for (auto& it : e.views)
-		if (it.second->texture && it.second->texture.get() != e.texture.get() && rttViewPool.size() < 4)
-			rttViewPool.push_back(it.second->texture);
+		if (it.second->texture && it.second->texture.get() != e.texture.get())
+			addToRttPool(rttViewPool, it.second->texture);
 	e.views.clear();
+}
+
+// Full: drop the oldest, it may be of a size no longer used (resolution change)
+void DX11Renderer::addToRttPool(std::vector<ComPtr<ID3D11Texture2D>>& pool, const ComPtr<ID3D11Texture2D>& texture)
+{
+	if (pool.size() >= 4)
+		pool.erase(pool.begin());
+	pool.push_back(texture);
 }
 
 DX11Texture *DX11Renderer::getHiresRtt(TSP tsp, TCW tcw)

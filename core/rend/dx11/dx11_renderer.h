@@ -163,6 +163,7 @@ private:
 	std::vector<HiresRtt> hiresRtts;
 	std::vector<ComPtr<ID3D11Texture2D>> rttTexturePool;
 	std::vector<ComPtr<ID3D11Texture2D>> rttViewPool;		// sampled-size copies
+	static void addToRttPool(std::vector<ComPtr<ID3D11Texture2D>>& pool, const ComPtr<ID3D11Texture2D>& texture);
 	ComPtr<ID3D11Texture2D> rttMipTex;
 	ComPtr<ID3D11ShaderResourceView> rttMipView;
 	ComPtr<ID3D11BlendState> alphaOnlyBlend;
