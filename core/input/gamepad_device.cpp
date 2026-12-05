@@ -24,6 +24,10 @@
 #include "emulator.h"
 #include "hw/maple/maple_devs.h"
 #include "mouse.h"
+#include "hw/pvr/Renderer_if.h"
+#include "rend/CustomTexture.h"
+#include "oslib/oslib.h"
+#include "oslib/i18n.h"
 
 #include <algorithm>
 #include <mutex>
@@ -142,6 +146,18 @@ bool GamepadDevice::handleButtonInput(int port, DreamcastKey key, bool pressed)
 		case EMU_BTN_SCREENSHOT:
 			if (pressed)
 				gui_takeScreenshot();
+			break;
+		case EMU_BTN_HDTEXTURES:
+			if (!pressed)
+				break;
+			if (custom_texture.enabled())
+			{
+				custom_texture.toggleSuspended();
+				rend_resetTextureCache();
+				os_notify(custom_texture.isSuspended() ? i18n::T("HD textures: off") : i18n::T("HD textures: on"), 2000);
+			}
+			else
+				os_notify(i18n::T("HD textures: not loaded"), 3000, i18n::T("Turn on Load Custom Textures in Video settings"));
 			break;
 		case DC_AXIS_LT:
 			if (port >= 0)
@@ -637,6 +653,7 @@ bool GamepadDevice::find_mapping(int system /* = settings.platform.system */)
 					input_mapper = std::make_shared<InputMapping>(*input_mapper);
 				perGameMapping = perGame;
 				rumblePower = input_mapper->rumblePower;
+				addDefaultBindings();
 				return true;
 			}
 			if (!perGame)
