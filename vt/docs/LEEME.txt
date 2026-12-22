@@ -1,39 +1,55 @@
 ﻿VIRTUA TENNIS - RECOMP  (Hecho por Pocket_lucho con Claude)
 ==========================================================
 
-Recompilación estática de Virtua Tennis (1999) y Virtua Tennis 2 (2001), Sega NAOMI.
-Si quieres apoyarme: https://buymeacoffee.com/pocket_lucho
+Recompilación estática de Virtua Tennis (1999) y Virtua Tennis 2 (2001), Sega NAOMI, en un
+solo programa. Si quieres apoyarme: https://buymeacoffee.com/pocket_lucho
 
 INSTALACIÓN
-1. Copia tus romsets en la carpeta "roms": vtennis.zip (Virtua Tennis) y/o
-   vtenis2c.zip (Virtua Tennis 2).
-2. Copia la BIOS naomi.zip en la carpeta "data" (sólo hace falta la primera vez que
-   arranca cada juego y región).
-3. Ejecuta CONSTRUIR_JUEGO.bat UNA vez. Descarga el compilador gratuito llvm-mingw
-   (180 MB, sólo la primera vez), genera el código de los juegos a partir de TUS ROMs y
-   lo compila en vt_game.dll (de 5 a 20 minutos).
-4. Ejecuta VirtuaTennis-Recompiled.exe, elige un juego y pulsa JUGAR.
-   Si más adelante añades el otro juego, vuelve a ejecutar CONSTRUIR_JUEGO.bat.
+1. Copia tus romsets en la carpeta "roms": vtennis.zip (Virtua Tennis) y/o vtenis2c.zip
+   (Virtua Tennis 2).
+2. Copia la BIOS naomi.zip en la carpeta "data" (sólo hace falta la primera vez que arranca
+   cada juego y región).
+3. Ejecuta UNA vez CONSTRUIR_JUEGO.bat. Descarga el compilador libre llvm-mingw (180 MB, sólo
+   la primera vez), genera el código de cada juego que encuentre a partir de TUS ROMs y lo
+   compila en vtennis_game.dll / vtenis2c_game.dll (de 3 a 15 minutos cada uno).
+   Si más adelante añades el otro juego, vuelve a ejecutarlo.
+4. Ejecuta VirtuaTennis-Recompiled.exe. Izquierda / derecha en el lanzador cambia de juego.
 
-Este paquete no contiene nada de los juegos: ni ROM, ni BIOS, ni gráficos, ni sonido,
-ni código. vt_game.dll y data\*_boot_*.state se generan a partir de tus archivos:
-no los compartas.
+Este paquete no contiene nada de los juegos: ni ROM, ni BIOS, ni gráficos, sonido o código.
+Los *_game.dll y data\*_boot_*.state se generan con tus archivos: no los compartas.
 
-OPCIONES (tecla Tab o el menú)
-- Video: "Panorámico 16:9" (cámara 16:9 real con el marcador y los menús en 4:3),
-  "Antialiasing (FXAA)", Resolución interna (supermuestreo).
-- General: Región (Japón, EE. UU., Exportación, Corea). La primera vez que uses una región
-  hace falta naomi.zip.
-- Menú: Reiniciar, Trucos ("El rival no puede puntuar" facilita terminar el modo Arcade en
-  Normal sin perder ningún juego y sin continuar, lo que desbloquea a Master / King;
-  "Empieza cada juego con 40").
-- Red: juego online con GGPO (experimental). Los dos jugadores con la misma versión, el
-  mismo romset y la misma opción de panorámico.
+CONTROLES
+  Flechas / stick        mover          Z / A del mando     golpe
+  X / B del mando        globo          Enter / Start       START
+  5 / Back               moneda         F2 / F3             Test / Servicio
+  Tab / Guide            menú           Alt+Enter           pantalla completa
+Teclas y botones: Ajustes -> Controles.
+
+OPCIONES (tecla Tab)
+- Juego: en el lanzador, izquierda / derecha cambia entre Virtua Tennis y Virtua Tennis 2
+  (el programa se vuelve a abrir con el otro juego).
+- Vídeo: gráficos OpenGL, Vulkan o DirectX 11 (Windows; en Intel suele ir mejor), Panorámico
+  16:9 (cámara 16:9 real con el marcador y los menús en 4:3), antialiasing FXAA, resolución
+  interna, suavizar 2D, FPS, "Transparencias precisas" (desactívala en tarjetas lentas como
+  Intel: mucho más ligera).
+- Equipos lentos: la primera vez que juegas se mide la velocidad; por debajo de 45 FPS se
+  desactivan las transparencias precisas y la resolución baja a 1,5x (y a 1x si sigue lento).
+- Sistema: región (Japón, EE. UU., Exportación, Corea; la primera vez que uses una región hace
+  falta naomi.zip), idioma, actualizaciones.
+- Juego en red: partida online entre dos jugadores (los dos con la misma versión y romset).
+- Trucos (en pausa): "El rival no puede puntuar" (facilita terminar el modo Arcade en Normal
+  sin perder ningún juego y sin continuar, lo que desbloquea a Master / King) y "Empieza cada
+  juego con 40".
+
+ACTUALIZACIONES: Ajustes > Sistema > Actualizaciones busca una versión nueva en GitHub, la
+descarga e instala (se conservan los ajustes y los juegos construidos). Si la versión nueva
+mejora el código de los juegos, el menú propone Ajustes > Sistema > Reconstruir.
 
 PROBLEMAS
-- "Falta el código del juego" o "Ejecuta el constructor": ejecuta CONSTRUIR_JUEGO.bat.
-- Tras actualizar a una versión nueva: vuelve a ejecutar CONSTRUIR_JUEGO.bat.
+- "Falta el código del juego": ejecuta CONSTRUIR_JUEGO.bat (construye los juegos que tengas).
+- Si el menú avisa de mejoras para el código del juego: Ajustes > Sistema > Reconstruir.
 - Arranque raro: borra data\*_boot_*.state (se vuelve a crear con naomi.zip).
+- Si un motor gráfico no arranca, el programa usa OpenGL y anota el motivo en data\graphics.log.
 
-Licencia GPL v2 (basado en Flycast). Código fuente:
+Licencia GPL v2 (nació de Flycast; hoy usa la base propia DC-PC-Base-comun). Código fuente:
 https://github.com/PocketLucho/Virtua-Tennis---Recompilation

@@ -1,6 +1,6 @@
 # Estado — Virtua Tennis 1 + 2 Recomp
 
-Última actualización: 2026-11-07
+Última actualización: 2026-12-21
 
 ## Funciona
 
@@ -16,6 +16,22 @@
 - **Arranque sin BIOS** desde instantáneas por juego y región (`data/<romset>_boot_<jp|us|ex|kr>.state`), con
   selector de región, botón Reiniciar, FXAA, interfaz en español y GGPO heredados de NBA.
 - **Panorámico 16:9 nativo**: cámaras con aspecto 16/9 (parche de *literal pools*), HUD y menús comprimidos a 4:3.
+
+## Novedades (2026-12-21) — sobre la base común (sin Flycast)
+
+- El programa usa ahora la base común de las recompilaciones NAOMI (`base/`, submódulo DC-PC-Base-comun), como
+  Virtua NBA y HOTD2: el árbol de Flycast, su constructor y sus scripts se han quitado.
+- La base admite **varios juegos en un programa**: un perfil por título (`titles`), selección al arrancar
+  (`VNBA_TITLE` o `title=` en vnba.ini), cambio en el lanzador con izquierda / derecha (el programa se vuelve a
+  abrir), un módulo, instantáneas y ranuras de guardado por título; el constructor construye cada juego cuya ROM
+  esté en `roms/` (`GAME_TITLES` en `vt/game.env`).
+- La base ha ganado las **placas de VT**: el chip 315-5881 de VT1 y la placa M1 de VT2 (portados de Flycast/MAME),
+  y la carga de ROM por palabras intercaladas y con copia.
+- Panorámico: el parche de cámaras (pools 4/3 junto a planos lejanos 3000/300) y las reglas 2D (polígonos planos
+  comprimidos, capas a pantalla completa, título estirado) pasan a `vt/game/game.cpp`, con dos ganchos nuevos de
+  la base (`vnba_sprite_hook`, `vnba_ta_frame_hook`).
+- Con la base llegan: DirectX 11, transparencias rápidas, ajuste automático para equipos lentos, interpolación de
+  profundidad nativa, actualizador, juego en red propio (en lugar de GGPO), menús y controles propios.
 
 ## Novedades (2026-11-07)
 

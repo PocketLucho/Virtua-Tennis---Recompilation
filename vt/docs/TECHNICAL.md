@@ -1,65 +1,36 @@
 # Technical overview
 
-## Games
+Virtua Tennis and Virtua Tennis 2 run on the common NAOMI base (`base/`, DC-PC-Base-comun): runtime, code
+generator, program, menus, online play, updater. `vt/` holds what is this program's own.
 
-| Romset | Game | Cartridge header (game ID) | Entry point | Program |
+## Games (titles)
+
+| Title (id) | Game | ROM board | Entry point | Program |
 |---|---|---|---|---|
-| `vtennis` | Virtua Tennis / Power Smash (1999) | ` POWER SMASH --------------` | 0x0C021000 | 4 MB from 0x0C020000 |
-| `vtenis2c` | Virtua Tennis 2 / Power Smash 2 (2001) | ` POWER SMASH 2 -----------` | 0x0C021000 | 4 MB from 0x0C020000 |
+| `vtennis` | Virtua Tennis / Power Smash (1999) | M2 with the 315-5881 decryption chip (key 0x2803EB15) | 0x0C021000 | 4 MB from 0x0C020000 |
+| `vtenis2c` | Virtua Tennis 2 / Power Smash 2 (2001) | M1, compressed and encrypted DMA (key 0x2D2D4743) | 0x0C021000 | 4 MB from 0x0C020000 |
 
-Everything that depends on the running game (entry point, program range, snapshot names, patches) is read from
-the cartridge header (`core/hw/sh4/aot/aot_game.cpp`). The launcher (`core/vnba_product.cpp`) lists the games,
-checks which romsets are present and which ones the builder generated code for (`data/vt_games.txt`).
+`vt/game/game.cpp` defines one `vnba::game::Profile` per title; both list the two titles (`titles`,
+`titleCount`) and `profile()` returns the current one (`vnba::game::titleIndex()`). The program picks the title
+at start (`VNBA_TITLE`, else `title=` in `vnba.ini`, the last one played); left / right in the launcher saves the
+other one and starts the program again. Each title has its own module (`<id>_game.dll` / `lib<id>_game.so`),
+boot snapshots (`data/<id>_boot_<region>.state`) and save state slots.
+
+VT2's mask ROMs are word-interleaved pairs (`RomLoad::InterleavedWord`) and the program EPROM window is copied
+(`RomLoad::Copy`), as in MAME. The base's ROM board (`base/core/vnba/naomi/vnba_naomi.cpp`) implements the
+315-5881 (PIO reads at 0x4001FFFE, `vnba_5881.cpp`) and the M1 decompression (DMA from an offset without bit 29).
 
 ## Pipeline
 
 ```
-vtennis.zip / vtenis2c.zip ──► engine boots the game (BIOS once, then boot snapshot)
-                 │  at the game entry point 0x0C021000 the program is in RAM
+vtennis.zip / vtenis2c.zip ──► the program boots the title (BIOS once, then boot snapshot)
+                 │  at the entry point 0x0C021000 the program is in RAM
                  ▼
-          static decoder (core/hw/sh4/aot/aot_static.cpp)
-            seeds: vt/builder/seeds_<romset>.txt + every code pointer found in the program image
-            + function prologues; follows branches / fall-through / call returns, SZ=0 and SZ=1 FPU variants
-                 │  each block → Flycast SHIL IR → C++ (core/hw/sh4/dyna/aot_emit.cpp)
-                 ▼  one dump per game (VNBA_AOT_DUMP)
-          aot_split_dump(): both dumps → 48 translation units + one block table
-                 │  clang (llvm-mingw) / g++
-                 ▼
-          vt_game.dll / libvt_game.so  ◄── loaded by the engine (core/hw/sh4/aot/aot_module.cpp)
+          base code generator: seeds (vt/seeds_<id>.txt) + code pointers + prologues
+                 │  C++ in builder/gen, compiled by build_game.sh / build_game.ps1
+                 ▼  (one pass per title whose ROM is in roms/: GAME_TITLES in vt/game.env)
+          vtennis_game.dll / vtenis2c_game.dll   (lib*_game.so on Linux)
 ```
-
-`vt/builder/build_game.ps1` (Windows) and `build_game.sh` (Linux) drive it: for each romset found they run the
-engine with `VNBA_AOT=1 VNBA_START_GAME=<romset> VNBA_AOT_DUMP=... VNBA_AOT_STATIC=seeds_<romset>.txt
-VNBA_AOT_STATIC_PTR=1 VNBA_AOT_STATIC_SZ1=1 VNBA_AOT_STATIC_FUNCS=1`; the engine decodes the program at the entry
-point, writes the dump and exits. Without a boot snapshot the BIOS has to run first: the builder then uses
-Flycast's dynarec (`VNBA_AOT=0`, chosen in `vnba_product_init`), which stops at the entry point in `compilePC`
-(`aot_builder_entry_check`), saves the snapshot and runs the decoder; the BIOS blocks it compiled on the way
-are dumped into the module too. `VNBA_SPLIT=<dir> VNBA_SPLIT_INPUTS=<dump;dump>` then splits the dumps and the
-makefile compiles the module. About 170,000 blocks are generated for the two games; the few thousand blocks that
-are not precompiled (BIOS code before the entry point, code built at run time) run in the interpreter.
-
-## Engine ↔ game module
-
-The generated code only needs a handful of engine services (memory access slow paths, exceptions, SR/FPSCR
-updates, interrupt check, opcode table for interpreter fallbacks, FSCA sine table). The module receives
-them in an `AotHostApi` table (`core/hw/sh4/aot/aot_dll_api.h`); `aot_dll_shim.cpp` defines the matching
-symbols inside the DLL, so the generated sources are identical for the linked-in and the DLL builds. The API
-carries a version and `sizeof(Sh4Context)`; an incompatible module is rejected.
-
-Block identity is `(vaddr, fpscr & 0x00180003, FNV-1a hash of the guest bytes)`, so both games share one table.
-RAM pages holding generated code are write-protected and re-validated on change.
-
-## Executor (core/hw/sh4/aot/aot_executor.cpp)
-
-* Page directory dispatch `pageDir[pc >> 12][(pc & 0xfff) >> 1]` → slot with block versions.
-* Cycle accounting identical to Flycast's dynarec (cycles charged up front, same block boundaries).
-* Anything without a precompiled block runs through a cycle-exact interpreter fallback.
-
-## Boot snapshot (core/hw/sh4/aot/aot_boot.cpp)
-
-The first start of a game runs the NAOMI BIOS; at the game entry point the machine state plus the BIOS window
-the game reads (0x000000-0x200000, zlib-compressed) are saved to `data/<romset>_boot_<region>.state`
-(jp/us/ex/kr). Later starts restore it and never need the BIOS. A reset re-arms the restore.
 
 ## Widescreen (native 16:9)
 
@@ -67,17 +38,17 @@ the game reads (0x000000-0x200000, zlib-compressed) are saved to `data/<romset>_
   player-select cameras), the near plane and the aspect ratio 4/3. Every 4/3 constant found within 12 bytes of
   such a far plane is replaced with 16/9, so the game projects and culls a real 16:9 view. The program is
   rescanned periodically because some pools are written later.
-* The frontend stretches the 640x480 frame by 133 %. `core/hw/pvr/ta_vtx.cpp` squeezes the 2D layer back by 0.75
+* The frontend stretches the 640x480 frame by 133 %. The base renderer (`base/core/vnba/render/vnba_ta.cpp`) squeezes the 2D layer back by 0.75
   around x = 320: sprites, and flat polygons (constant depth: score panels, menu frames) through the polygon hook.
 * Full-screen 2D pictures are extended with their edge texel column; full-screen layers positioned through the
   (now 16:9) camera, such as the attract-mode blur, are widened back to the whole frame.
-* The title screen is detected by its background tiles (sprites at depth 2.2222, opaque or translucent while
+* The title screen (`vnba_sprite_hook`, `vnba_ta_frame_hook` in `vt/game/game.cpp`) is detected by its background tiles (sprites at depth 2.2222, opaque or translucent while
   fading in) and drawn unsqueezed (stretched). The decision is carried to the next frame because the tiles are
   sent after the logo; an opaque full-screen layer in front of the tiles (the parental warning) cancels it.
 
-## Cheats (core/cheats.cpp)
+## Cheats
 
-The game ID starts with ` POWER SMASH`. Score structure, points index 0..3 (0/15/30/40):
+Per title in `vt/game/game.cpp`. Score structure, points index 0..3 (0/15/30/40):
 
 | | Player points | Rival points |
 |---|---|---|
@@ -88,22 +59,7 @@ In Virtua Tennis 2 the games are at 0x0C23D250 (player) / 0x0C23D254 (rival) and
 0x0C23D260. *Rival can't score* writes 0 to the rival points every frame; *Start every game at 40* writes 3 to the
 player points.
 
-## Useful environment variables
+## Testing
 
-| Variable | Effect |
-|---|---|
-| `VNBA_AOT=0/1` | force dynarec / AOT executor |
-| `VNBA_GAME_MODULE_PATH` | path of the game module |
-| `VNBA_START_GAME=<romset>` | skip the launcher |
-| `VNBA_BOOT_SNAPSHOT`, `VNBA_BIOS_BOOT=1` | snapshot file / ignore it |
-| `VNBA_WS_MODE=off|stretch` | widescreen override |
-| `VNBA_FIXED_RTC=1` | deterministic runs |
-| `VNBA_CHEATS=1` | enable the built-in cheats (testing) |
-| `VNBA_SAVE_AT=<frame> VNBA_SAVE_FILE=<file>` | save a state at a frame |
-| `VNBA_POKE=addr=u:value,...`, `VNBA_POLY_LOG=<file>` | analysis tools |
-
-## Test frontend
-
-`vt/host/lr_headless.cpp` runs the libretro core without a window (EGL), saves frames, replays input scripts
-(`<frame> <port> <button> <0|1>`) and can dump RAM (`LR_RAMDUMP_FRAME` + `LR_RAMDUMP_FILE`, or
-`LR_RAMDUMP_EVERY=<n>`).
+`VNBA_TITLE=<id>` selects the title; `VNBA_NOLAUNCHER=1`, `VNBA_SHOT=<frames>:<prefix>` and the other test
+variables are the base's (see `base/README.md`).
